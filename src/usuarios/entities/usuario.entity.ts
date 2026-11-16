@@ -7,7 +7,7 @@ import {
   OneToMany,
   type Relation,
 } from 'typeorm';
-
+import { Libro } from '../../libros/entities/libro.entity';
 import { Role } from '../../roles/entities/role.entity.js';
 
 @Entity('Usuarios')
@@ -36,4 +36,7 @@ export class Usuario {
   })
   @JoinColumn({ name: 'rol_id' })
   rol: Relation<Role>;
+
+  @OneToMany(() => Libro, (libro) => libro.creadoPor)
+  libros: Libro[];
 }
