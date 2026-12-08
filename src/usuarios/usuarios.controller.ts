@@ -58,4 +58,9 @@ export class UsuariosController {
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.usuariosService.remove(id);
   }
+
+  @Post('login')
+  login(@Body() loginDto: { email: string; password: string }) {
+    return this.usuariosService.login(loginDto);
+  }
 }

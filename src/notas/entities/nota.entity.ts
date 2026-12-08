@@ -26,6 +26,7 @@ export class Nota {
   creado_en: Date;
 
   @ManyToOne(() => Inscripcion, (inscripcion) => inscripcion.notas, {
+    nullable: false,
     onDelete: 'CASCADE',
     onUpdate: 'CASCADE',
   })

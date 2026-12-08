@@ -9,6 +9,7 @@ import {
 } from 'typeorm';
 import { Libro } from '../../libros/entities/libro.entity';
 import { Role } from '../../roles/entities/role.entity.js';
+import { UsuarioCarrera } from '../../carrera/entities/usuario-carrera.entity.js';
 
 @Entity('Usuarios')
 export class Usuario {
@@ -39,4 +40,7 @@ export class Usuario {
 
   @OneToMany(() => Libro, (libro) => libro.creadoPor)
   libros: Libro[];
+
+  @OneToMany(() => UsuarioCarrera, (uc) => uc.usuario)
+  usuarioCarreras: Relation<UsuarioCarrera[]>;
 }

@@ -4,11 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 
 import { Inscripcion } from './entities/inscripcione.entity';
 import { Usuario } from '../usuarios/entities/usuario.entity';
 import { Materia } from '../materias/entities/materia.entity';
+import { UsuarioCarrera } from '../carrera/entities/usuario-carrera.entity';
+import { CarreraMateria } from '../carrera/entities/carrera-materia.entity';
 import { CreateInscripcionDto } from './dto/create-inscripcione.dto';
 import { RoleEnum } from '../roles/enums/role.enum';
 
@@ -21,6 +23,10 @@ export class InscripcionesService {
     private readonly usuarioRepo: Repository<Usuario>,
     @InjectRepository(Materia)
     private readonly materiaRepo: Repository<Materia>,
+    @InjectRepository(UsuarioCarrera)
+    private readonly usuarioCarreraRepo: Repository<UsuarioCarrera>,
+    @InjectRepository(CarreraMateria)
+    private readonly carreraMateriaRepo: Repository<CarreraMateria>,
   ) {}
 
   async create(
@@ -36,6 +42,12 @@ export class InscripcionesService {
     if (!estudiante) {
       throw new NotFoundException(
         `El estudiante con ID #${estudianteId} no existe`,
+      );
+    }
+
+    if (!estudiante.estado) {
+      throw new BadRequestException(
+        'Un estudiante inactivo no puede inscribirse',
       );
     }
 
@@ -55,6 +67,37 @@ export class InscripcionesService {
     if (!materia.estado) {
       throw new BadRequestException(
         'No puedes inscribirte a una materia inactiva',
+      );
+    }
+
+    // 1. Verificar que el estudiante pertenezca a una carrera activa
+    const carrerasEstudiante = await this.usuarioCarreraRepo.find({
+      where: {
+        usuario: { id: estudianteId },
+        estado: true,
+        carrera: { estado: true },
+      },
+      relations: { carrera: true },
+    });
+
+    if (carrerasEstudiante.length === 0) {
+      throw new BadRequestException(
+        'El estudiante no está matriculado en ninguna carrera activa',
+      );
+    }
+
+    // 2. Verificar que la materia pertenezca a la malla de su carrera
+    const carreraIds = carrerasEstudiante.map((uc) => uc.carrera.id);
+    const materiaEnCarrera = await this.carreraMateriaRepo.findOne({
+      where: {
+        carrera: { id: In(carreraIds) },
+        materia: { id: materiaId },
+      },
+    });
+
+    if (!materiaEnCarrera) {
+      throw new BadRequestException(
+        'La materia no pertenece a la carrera del estudiante',
       );
     }
 
@@ -85,6 +128,21 @@ export class InscripcionesService {
         estudiante: true,
         materia: true,
       },
+      select: {
+        id: true,
+        creado_en: true,
+        estudiante: {
+          id: true,
+          nombre: true,
+          email: true,
+          estado: true,
+        },
+        materia: {
+          id: true,
+          codigo: true,
+          nombre: true,
+        },
+      },
     });
   }
 
@@ -99,6 +157,16 @@ export class InscripcionesService {
     return await this.inscripcionRepo.find({
       where: { materia: { id: materiaId } },
       relations: { estudiante: true },
+      select: {
+        id: true,
+        creado_en: true,
+        estudiante: {
+          id: true,
+          nombre: true,
+          email: true,
+          estado: true,
+        },
+      },
     });
   }
 

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  UnauthorizedException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -109,5 +110,30 @@ export class UsuariosService {
     const usuario = await this.findOne(id);
     await this.usuarioRepo.remove(usuario);
     return { message: `Usuario #${id} eliminado correctamente` };
+  }
+
+  // 1. Método para buscar al usuario por correo
+  // Método para buscar el usuario por correo
+  async findByEmail(email: string) {
+    return await this.usuarioRepo.findOne({ where: { email } });
+  }
+
+  // Método de inicio de sesión
+  async login(loginDto: { email: string; password: string }) {
+    const user = await this.findByEmail(loginDto.email);
+
+    if (!user) {
+      throw new UnauthorizedException('Credenciales inválidas');
+    }
+
+    // Aquí puedes agregar la validación de tu contraseña (ej: con bcrypt)
+
+    return {
+      message: 'Inicio de sesión exitoso',
+      user: {
+        id: user.id,
+        email: user.email,
+      },
+    };
   }
 }

@@ -6,6 +6,8 @@ import { MateriasModule } from './materias/materias.module';
 import { DatabaseModule } from './database/database.module';
 import { InscripcionesModule } from './inscripciones/inscripciones.module';
 import { LibrosModule } from './libros/libros.module';
+import { CarreraModule } from './carrera/carrera.module';
+import { SeedModule } from './seed/seed.module';
 
 @Module({
   imports: [
@@ -16,6 +18,8 @@ import { LibrosModule } from './libros/libros.module';
     MateriasModule,
     InscripcionesModule,
     LibrosModule,
+    CarreraModule,
+    SeedModule,
   ],
   controllers: [],
   providers: [],

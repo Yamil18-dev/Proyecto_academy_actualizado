@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { Usuario } from '../../usuarios/entities/usuario.entity';
 import { Inscripcion } from '../../inscripciones/entities/inscripcione.entity';
+import { CarreraMateria } from '../../carrera/entities/carrera-materia.entity';
 
 @Entity('materias')
 export class Materia {
@@ -47,4 +48,7 @@ export class Materia {
 
   @OneToMany(() => Inscripcion, (inscripcion) => inscripcion.materia)
   inscripciones: Relation<Inscripcion[]>;
+
+  @OneToMany(() => CarreraMateria, (cm) => cm.materia)
+  carreraMaterias: Relation<CarreraMateria[]>;
 }

@@ -116,3 +116,80 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+# 🌱 Módulo de Datos Iniciales (`SeedService`)
+
+Este servicio se ejecuta automáticamente al iniciar la aplicación NestJS (`OnModuleInit`) y se encarga de poblar la base de datos con los registros base necesarios para el funcionamiento del sistema académico (roles, usuarios, carreras y materias).
+
+> **Nota:** El proceso es **idempotente**. Antes de insertar cualquier registro, verifica si ya existe en la base de datos para evitar duplicados en reinicios posteriores.
+
+---
+
+## ⚙️ Flujo de Ejecución
+
+Al arrancar el módulo, `onModuleInit()` ejecuta los métodos en el siguiente orden estricto para respetar las dependencias relacionales:
+
+1. **`seedRoles()`**: Crea los perfiles de acceso del sistema.
+2. **`seedUsuarios()`**: Registra los usuarios iniciales asociándolos a sus respectivos roles.
+3. **`seedCarreras()`**: Inserta la oferta académica de carreras.
+4. **`seedMaterias()`**: Crea las asignaturas y las vincula automáticamente con un `admin` (creador) y un `docente` (titular).
+
+---
+
+## 🔐 Roles y Credenciales de Acceso
+
+Todos los usuarios creados por defecto tienen el estado **activo** (`true`) y sus contraseñas se almacenan encriptadas mediante `bcrypt` (10 rondas de _salt_).
+
+### Roles creados:
+
+- `admin`
+- `director`
+- `docente`
+- `estudiante`
+
+### Usuarios de prueba:
+
+| Rol            | Nombre           | Correo Electrónico      | Contraseña     |
+| :------------- | :--------------- | :---------------------- | :------------- |
+| **Admin**      | Celia            | `Celia@admin.com`       | `Password123!` |
+| **Director**   | Roberto Director | `director@academy.com`  | `Password123!` |
+| **Docente**    | Yamil Sandoval   | `Yamil@doncente.com`    | `Password123!` |
+| **Estudiante** | Ana López        | `ana.lopez@academy.com` | `Password123!` |
+| **Estudiante** | Mario Perez      | `mario@academy.com`     | `Password123!` |
+
+_(Nota: Ten en cuenta la ortografía exacta en el correo del docente `Yamil@doncente.com` y las mayúsculas iniciales al iniciar sesión)._
+
+---
+
+## 🎓 Carreras Registradas
+
+Se inicializan las siguientes 4 carreras en estado activo:
+
+1. **Ingeniería de Sistemas**: Desarrollo de software, arquitectura de sistemas y redes.
+2. **Administración de Empresas**: Gestión empresarial, finanzas y dirección estratégica.
+3. **Contaduría Pública**: Auditoría, tributación y contabilidad financiera.
+4. **Derecho**: Ciencias jurídicas, derecho civil, penal y corporativo.
+
+---
+
+## 📚 Materias Registradas
+
+Las siguientes asignaturas se crean asignando como creador al primer usuario con rol `admin` encontrado y como titular al primer usuario con rol `docente`:
+
+| Código    | Nombre                      | Descripción                                          |
+| :-------- | :-------------------------- | :--------------------------------------------------- |
+| `SIS-101` | **Programación I**          | Fundamentos de lógica y programación estructurada    |
+| `SIS-102` | **Base de Datos I**         | Modelado relacional, SQL y PostgreSQL                |
+| `MAT-101` | **Cálculo I**               | Límites, derivadas e integrales (materia compartida) |
+| `ADM-101` | **Administración General**  | Principios de planificación, organización y control  |
+| `CON-101` | **Contabilidad Básica**     | Registros contables, balances y estados financieros  |
+| `DER-101` | **Introducción al Derecho** | Principios fundamentales del ordenamiento jurídico   |
+
+---
+
+## 🛠️ Requisitos Técnicos
+
+- **Framework**: NestJS (`@nestjs/common`, `@nestjs/typeorm`)
+- **ORM**: TypeORM
+- **Encriptación**: `bcrypt`
+- **Entidades requeridas**: `Usuario`, `Role`, `Carrera`, `Materia`

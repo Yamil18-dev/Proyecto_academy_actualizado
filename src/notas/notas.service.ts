@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -25,10 +29,32 @@ export class NotasService {
         estudiante: true,
         materia: true,
       },
+      select: {
+        id: true,
+        creado_en: true,
+        estudiante: {
+          id: true,
+          nombre: true,
+          email: true,
+          estado: true,
+        },
+        materia: {
+          id: true,
+          codigo: true,
+          nombre: true,
+          estado: true,
+        },
+      },
     });
 
     if (!inscripcion) {
       throw new NotFoundException(`La inscripción #${inscripcionId} no existe`);
+    }
+
+    if (!inscripcion.materia.estado) {
+      throw new BadRequestException(
+        'No se pueden registrar notas en una materia inactiva',
+      );
     }
 
     const nuevaNota = this.notaRepo.create({
@@ -48,6 +74,26 @@ export class NotasService {
           materia: true,
         },
       },
+      select: {
+        id: true,
+        puntaje: true,
+        observacion: true,
+        creado_en: true,
+        inscripcion: {
+          id: true,
+          creado_en: true,
+          estudiante: {
+            id: true,
+            nombre: true,
+            email: true,
+          },
+          materia: {
+            id: true,
+            codigo: true,
+            nombre: true,
+          },
+        },
+      },
     });
   }
 
@@ -58,6 +104,26 @@ export class NotasService {
         inscripcion: {
           estudiante: true,
           materia: true,
+        },
+      },
+      select: {
+        id: true,
+        puntaje: true,
+        observacion: true,
+        creado_en: true,
+        inscripcion: {
+          id: true,
+          creado_en: true,
+          estudiante: {
+            id: true,
+            nombre: true,
+            email: true,
+          },
+          materia: {
+            id: true,
+            codigo: true,
+            nombre: true,
+          },
         },
       },
     });
@@ -84,8 +150,9 @@ export class NotasService {
       const inscripcion = await this.inscripcionRepo.findOne({
         where: { id: updateNotaDto.inscripcionId },
       });
-      if (!inscripcion)
+      if (!inscripcion) {
         throw new NotFoundException('Inscripción no encontrada');
+      }
       nota.inscripcion = inscripcion;
     }
 
