@@ -6,6 +6,7 @@ import { Usuario } from '../usuarios/entities/usuario.entity';
 import { Role } from '../roles/entities/role.entity';
 import { Carrera } from '../carrera/entities/carrera.entity';
 import { Materia } from '../materias/entities/materia.entity';
+import { CarreraMateria } from '../carrera/entities/carrera-materia.entity';
 @Injectable()
 export class SeedService implements OnModuleInit {
   private readonly logger = new Logger(SeedService.name);
@@ -19,12 +20,63 @@ export class SeedService implements OnModuleInit {
     private readonly carreraRepo: Repository<Carrera>,
     @InjectRepository(Materia)
     private readonly materiaRepo: Repository<Materia>,
+    @InjectRepository(CarreraMateria)
+    private readonly carreraMateriaRepo: Repository<CarreraMateria>,
   ) {}
   async onModuleInit() {
     await this.seedRoles();
     await this.seedUsuarios();
     await this.seedCarreras();
     await this.seedMaterias();
+    await this.seedCarreraMaterias();
+  }
+
+  private async seedCarreraMaterias() {
+    const mallaSeed = [
+      // Ingeniería de Sistemas
+      { carrera: 'Ingeniería de Sistemas', codigo: 'SIS-101', semestre: 1 },
+      { carrera: 'Ingeniería de Sistemas', codigo: 'MAT-101', semestre: 1 },
+      { carrera: 'Ingeniería de Sistemas', codigo: 'SIS-102', semestre: 2 },
+      // Administración de Empresas
+      { carrera: 'Administración de Empresas', codigo: 'ADM-101', semestre: 1 },
+      { carrera: 'Administración de Empresas', codigo: 'MAT-101', semestre: 1 },
+      { carrera: 'Administración de Empresas', codigo: 'CON-101', semestre: 2 },
+      // Contaduría Pública
+      { carrera: 'Contaduría Pública', codigo: 'CON-101', semestre: 1 },
+      { carrera: 'Contaduría Pública', codigo: 'ADM-101', semestre: 2 },
+      // Derecho
+      { carrera: 'Derecho', codigo: 'DER-101', semestre: 1 },
+    ];
+
+    for (const item of mallaSeed) {
+      const carrera = await this.carreraRepo.findOne({
+        where: { nombre: item.carrera },
+      });
+      const materia = await this.materiaRepo.findOne({
+        where: { codigo: item.codigo },
+      });
+
+      if (!carrera || !materia) continue;
+
+      const existe = await this.carreraMateriaRepo.findOne({
+        where: {
+          carrera: { id: carrera.id },
+          materia: { id: materia.id },
+        },
+      });
+
+      if (existe) continue;
+
+      await this.carreraMateriaRepo.save(
+        this.carreraMateriaRepo.create({
+          carrera,
+          materia,
+          semestre: item.semestre,
+        }),
+      );
+
+      this.logger.log(`Malla asignada: ${item.codigo} -> ${item.carrera}`);
+    }
   }
   private async seedMaterias() {
     const admin = await this.usuarioRepo.findOne({
