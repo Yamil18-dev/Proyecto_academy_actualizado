@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '../../api/axios';
 
 function traducirErrorBackend(rawMsg: unknown, fallback: string): string {
@@ -34,10 +35,11 @@ function traducirErrorBackend(rawMsg: unknown, fallback: string): string {
   return texto;
 }
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
-
-  const [modo, setModo] = useState<'login' | 'registro'>('login');
+  const searchParams = useSearchParams();
+  const modo: 'login' | 'registro' =
+    searchParams.get('modo') === 'registro' ? 'registro' : 'login';
 
   // Campos de inicio de sesión
   const [email, setEmail] = useState('');
@@ -55,13 +57,11 @@ export default function LoginPage() {
   const [successMsg, setSuccessMsg] = useState('');
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('modo') === 'registro') {
-        setModo('registro');
-      }
-    }
+    setErrorMsg('');
+    setSuccessMsg('');
+  }, [modo]);
 
+  useEffect(() => {
     api
       .get('/roles')
       .then((res) => setRoles(Array.isArray(res.data) ? res.data : []))
@@ -168,6 +168,11 @@ export default function LoginPage() {
       return;
     }
 
+    if (passwordRegistro.length < 6) {
+      setErrorMsg('La contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -223,9 +228,8 @@ export default function LoginPage() {
     'block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5';
 
   return (
-    <main className="bg-slate-50 text-slate-900 min-h-full flex items-center justify-center px-5 py-12">
+    <main className="bg-slate-50 text-slate-900 min-h-[calc(100vh-64px)] flex items-center justify-center px-5 py-12">
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-xl">
-        {/* Panel lateral azul institucional */}
         <div className="lg:col-span-5 bg-gradient-to-br from-[#0047b3] via-[#0056D2] to-[#0b68eb] text-white p-8 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
             <span className="inline-block text-xs font-bold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
@@ -246,39 +250,15 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Formulario de inicio de sesión o registro */}
         <div className="lg:col-span-7 p-8 sm:p-10 space-y-6 flex flex-col justify-center">
-          <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 self-start">
-            <button
-              type="button"
-              onClick={() => {
-                setModo('login');
-                setErrorMsg('');
-                setSuccessMsg('');
-              }}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                modo === 'login'
-                  ? 'bg-white text-[#0056D2] shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+          <div>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0056D2] transition"
             >
-              Iniciar sesión
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setModo('registro');
-                setErrorMsg('');
-                setSuccessMsg('');
-              }}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                modo === 'registro'
-                  ? 'bg-white text-[#0056D2] shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Crear cuenta
-            </button>
+              <span>←</span>
+              <span>Volver a página principal</span>
+            </Link>
           </div>
 
           {modo === 'login' ? (
@@ -402,5 +382,13 @@ export default function LoginPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginContent />
+    </Suspense>
   );
 }

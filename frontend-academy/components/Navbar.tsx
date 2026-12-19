@@ -24,7 +24,6 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [role, setRole] = useState<string>('visitante');
-  const [userName, setUserName] = useState<string>('');
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
 
   const syncSession = () => {
@@ -34,7 +33,6 @@ export function Navbar() {
     if (rawUser) {
       try {
         const parsed = JSON.parse(rawUser);
-        setUserName(parsed?.nombre || '');
         setIsLoggedIn(true);
         setRole(parsed?.rol || savedRole || 'estudiante');
         return;
@@ -44,7 +42,6 @@ export function Navbar() {
     }
 
     setIsLoggedIn(false);
-    setUserName('');
     setRole(savedRole || 'visitante');
   };
 
@@ -61,61 +58,20 @@ export function Navbar() {
     return () => window.removeEventListener('academy-role-change', onRoleChange);
   }, []);
 
-  const handleRoleChange = (nextRole: string) => {
-    if (nextRole === 'visitante') {
-      window.localStorage.removeItem('academy_user');
-    }
-    setRole(nextRole);
-    window.localStorage.setItem('academy_role', nextRole);
-    window.dispatchEvent(new CustomEvent('academy-role-change', { detail: nextRole }));
-  };
-
   const handleLogout = () => {
     window.localStorage.removeItem('academy_user');
     window.localStorage.setItem('academy_role', 'visitante');
     setIsLoggedIn(false);
-    setUserName('');
     setRole('visitante');
     window.dispatchEvent(new CustomEvent('academy-role-change', { detail: 'visitante' }));
     router.push('/');
   };
 
-  const puedeCambiarRol = role === 'admin' || role === 'director';
+  const esGestion = role === 'admin' || role === 'director';
   const visibleNavItems = ALL_NAV_ITEMS.filter((item) => item.roles.includes(role));
 
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200 transition-colors duration-200">
-      <div className="bg-[#0f172a] text-slate-300 text-xs">
-        <div className="max-w-7xl mx-auto px-5 md:px-10 h-8 flex items-center justify-between gap-4">
-          <span className="truncate text-slate-400">
-            {isLoggedIn && userName
-              ? `Sesión iniciada: ${userName}`
-              : 'Instituto & Academia · Vista de Visitante (Solo consulta)'}
-          </span>
-
-          {puedeCambiarRol ? (
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-[11px] text-slate-400">Rol:</span>
-              <select
-                value={role}
-                onChange={(e) => handleRoleChange(e.target.value)}
-                className="bg-slate-800 text-white text-[11px] font-medium px-2 py-0.5 rounded border border-slate-700 focus:outline-none focus:border-blue-400 cursor-pointer"
-              >
-                <option value="admin">admin</option>
-                <option value="director">director</option>
-                <option value="docente">docente</option>
-                <option value="estudiante">estudiante</option>
-                <option value="visitante">visitante</option>
-              </select>
-            </div>
-          ) : (
-            <span className="text-[11px] font-medium text-blue-300 bg-slate-800 px-2.5 py-0.5 rounded border border-slate-700 shrink-0">
-              Rol: {role}
-            </span>
-          )}
-        </div>
-      </div>
-
       <div className="max-w-7xl mx-auto px-5 md:px-10 h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-baseline gap-1.5 group">
@@ -147,7 +103,6 @@ export function Navbar() {
           </nav>
         </div>
 
-        {/* Esquina derecha: Crear cuenta + Iniciar sesión si no hay sesión; Cerrar sesión si ya entró */}
         <div className="flex items-center gap-2">
           {!isLoggedIn ? (
             <>
@@ -192,7 +147,7 @@ export function Navbar() {
             </Link>
           )}
 
-          {isLoggedIn && puedeCambiarRol && (
+          {isLoggedIn && esGestion && (
             <Link
               href="/materias"
               className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold bg-[#0056D2] hover:bg-[#00419e] hover:-translate-y-0.5 text-white transition-all duration-200 shadow-2xs"

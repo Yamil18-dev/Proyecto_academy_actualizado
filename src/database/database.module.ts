@@ -8,7 +8,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
       host: 'localhost',
       port: 5432,
       username: 'postgres',
-      password: 'admin',
+      password: '65327750',
       database: 'academy',
       entities: [__dirname + '/../**/*.entity{.ts,.js}'],
       autoLoadEntities: true,

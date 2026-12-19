@@ -31,13 +31,26 @@ export class NotasService {
       throw new NotFoundException(`La inscripción #${inscripcionId} no existe`);
     }
 
+    const existente = await this.notaRepo.findOne({
+      where: { inscripcion: { id: inscripcionId } },
+      order: { id: 'DESC' },
+    });
+
+    if (existente) {
+      existente.puntaje = puntaje;
+      existente.observacion = observacion;
+      const actualizada = await this.notaRepo.save(existente);
+      return await this.findOne(actualizada.id);
+    }
+
     const nuevaNota = this.notaRepo.create({
       puntaje,
       observacion,
       inscripcion,
     });
 
-    return await this.notaRepo.save(nuevaNota);
+    const guardada = await this.notaRepo.save(nuevaNota);
+    return await this.findOne(guardada.id);
   }
 
   async findAll(): Promise<Nota[]> {
@@ -48,6 +61,7 @@ export class NotasService {
           materia: true,
         },
       },
+      order: { id: 'DESC' },
     });
   }
 
@@ -72,8 +86,12 @@ export class NotasService {
     return await this.notaRepo.find({
       where: { inscripcion: { id: inscripcionId } },
       relations: {
-        inscripcion: { materia: true },
+        inscripcion: {
+          estudiante: true,
+          materia: true,
+        },
       },
+      order: { id: 'DESC' },
     });
   }
 
@@ -83,14 +101,20 @@ export class NotasService {
     if (updateNotaDto.inscripcionId) {
       const inscripcion = await this.inscripcionRepo.findOne({
         where: { id: updateNotaDto.inscripcionId },
+        relations: {
+          estudiante: true,
+          materia: true,
+        },
       });
-      if (!inscripcion)
+      if (!inscripcion) {
         throw new NotFoundException('Inscripción no encontrada');
+      }
       nota.inscripcion = inscripcion;
     }
 
     this.notaRepo.merge(nota, updateNotaDto);
-    return await this.notaRepo.save(nota);
+    const actualizada = await this.notaRepo.save(nota);
+    return await this.findOne(actualizada.id);
   }
 
   async remove(id: number): Promise<{ message: string }> {
