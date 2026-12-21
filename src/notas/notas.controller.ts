@@ -28,7 +28,7 @@ export class NotasController {
   }
 
   @Get()
-  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR)
+  @Roles(RoleEnum.DOCENTE, RoleEnum.ADMIN, RoleEnum.DIRECTOR)
   findAll() {
     return this.notasService.findAll();
   }

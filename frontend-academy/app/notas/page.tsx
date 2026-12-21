@@ -12,6 +12,14 @@ type CarreraItem = {
   estado?: boolean;
 };
 
+type BorradorFila = {
+  puntaje: string;
+  observacion: string;
+  guardando?: boolean;
+  guardadoOk?: boolean;
+  error?: string;
+};
+
 function normalizarLista(data: any): any[] {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.data)) return data.data;
@@ -45,18 +53,19 @@ export default function NotasPage() {
 
   const [filtroCarreraId, setFiltroCarreraId] = useState<string>('todas');
   const [filtroMateriaId, setFiltroMateriaId] = useState<string>('todas');
+  const [busquedaAlumno, setBusquedaAlumno] = useState<string>('');
 
   const [carreraFormId, setCarreraFormId] = useState<string>('');
   const [materiaFormId, setMateriaFormId] = useState<string>('');
-  const [inscripcionId, setInscripcionId] = useState('');
-  const [puntaje, setPuntaje] = useState('');
-  const [observacion, setObservacion] = useState('');
+  const [borradores, setBorradores] = useState<Record<string, BorradorFila>>({});
+  const [guardandoActa, setGuardandoActa] = useState(false);
 
-  const [guardando, setGuardando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  const esEstudiante = role.toLowerCase() === 'estudiante';
+  const roleLower = role.toLowerCase();
+  const esEstudiante = roleLower === 'estudiante';
+  const esDocente = roleLower === 'docente';
   const puedeRegistrar = !esEstudiante;
 
   const estudianteActual = useMemo(() => {
@@ -245,9 +254,9 @@ export default function NotasPage() {
       setFiltroMateriaId('todas');
       setCarreraFormId('');
       setMateriaFormId('');
-      setInscripcionId('');
       setMateriasFormCarrera([]);
       setMateriasFiltroCarrera([]);
+      setBorradores({});
       setErrorMsg('');
       setSuccessMsg('');
       fetchUsuarios();
@@ -318,18 +327,146 @@ export default function NotasPage() {
     return materiasFormCarrera.length > 0 ? materiasFormCarrera : materias;
   }, [carreraFormId, materiasFormCarrera, materias]);
 
-  const inscripcionesDelFormulario = useMemo(() => {
-    return inscripciones.filter((ins: any) => {
+  const inscripcionesDelActa = useMemo(() => {
+    if (!carreraFormId || !materiaFormId) return [];
+    const base = inscripciones.filter((ins: any) => {
       const matId = extraerId(ins.materiaId ?? ins.materia_id ?? ins.materia);
-      if (materiaFormId && matId !== Number(materiaFormId)) return false;
-
-      if (carreraFormId && !materiaFormId && materiasFormCarrera.length > 0) {
-        const idsCarrera = new Set(materiasFormCarrera.map((m: any) => Number(m.id)));
-        return idsCarrera.has(matId);
-      }
-      return true;
+      return matId === Number(materiaFormId);
     });
-  }, [inscripciones, materiaFormId, carreraFormId, materiasFormCarrera]);
+
+    const q = busquedaAlumno.trim().toLowerCase();
+    if (!q) return base;
+
+    return base.filter((ins: any) => {
+      const estId = extraerId(ins.estudianteId ?? ins.estudiante_id ?? ins.estudiante);
+      const nombre = (
+        ins.estudiante?.nombre ||
+        usuarios.find((u: any) => Number(u.id) === estId)?.nombre ||
+        ''
+      ).toLowerCase();
+      return nombre.includes(q);
+    });
+  }, [inscripciones, carreraFormId, materiaFormId, busquedaAlumno, usuarios]);
+
+  useEffect(() => {
+    if (inscripcionesDelActa.length === 0) return;
+    setBorradores((prev) => {
+      const next = { ...prev };
+      for (const ins of inscripcionesDelActa) {
+        const key = String(ins.id);
+        if (!next[key]) {
+          const previa = notasEnriquecidas.find(
+            (n: any) => Number(n.inscripcionIdResolved) === Number(ins.id)
+          );
+          next[key] = {
+            puntaje: previa?.puntaje != null ? String(previa.puntaje) : '',
+            observacion: previa?.observacion ?? '',
+          };
+        }
+      }
+      return next;
+    });
+  }, [inscripcionesDelActa, notasEnriquecidas]);
+
+  const actualizarFila = (insId: string, patch: Partial<BorradorFila>) => {
+    setBorradores((prev) => ({
+      ...prev,
+      [insId]: {
+        puntaje: prev[insId]?.puntaje ?? '',
+        observacion: prev[insId]?.observacion ?? '',
+        ...patch,
+      },
+    }));
+  };
+
+  const guardarNotaIndividual = async (insId: number, puntajeStr: string, obsStr: string) => {
+    const num = Number(puntajeStr);
+    if (puntajeStr === '' || Number.isNaN(num) || num < 0 || num > 100) {
+      return { ok: false, error: '0-100' };
+    }
+    try {
+      await api.post('/notas', {
+        inscripcionId: Number(insId),
+        puntaje: Math.round(num),
+        observacion: obsStr.trim() || undefined,
+      });
+      return { ok: true };
+    } catch (error: any) {
+      const msg = error.response?.data?.message;
+      return { ok: false, error: Array.isArray(msg) ? msg[0] : msg || 'Error' };
+    }
+  };
+
+  const handleGuardarFila = async (ins: any) => {
+    if (!puedeRegistrar) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const key = String(ins.id);
+    const fila = borradores[key] || { puntaje: '', observacion: '' };
+    actualizarFila(key, { guardando: true, error: undefined, guardadoOk: false });
+
+    const res = await guardarNotaIndividual(Number(ins.id), fila.puntaje, fila.observacion);
+    if (!res.ok) {
+      actualizarFila(key, { guardando: false, error: res.error, guardadoOk: false });
+      setErrorMsg('Verifica que el puntaje esté entre 0 y 100.');
+      return;
+    }
+
+    actualizarFila(key, { guardando: false, guardadoOk: true, error: undefined });
+    await cargarDatos();
+    setSuccessMsg(`Calificación guardada para inscripción #${ins.id}.`);
+  };
+
+  const handleGuardarActa = async () => {
+    if (!puedeRegistrar || inscripcionesDelActa.length === 0) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+    setGuardandoActa(true);
+
+    let okCount = 0;
+    let errCount = 0;
+
+    for (const ins of inscripcionesDelActa) {
+      const key = String(ins.id);
+      const fila = borradores[key];
+      if (!fila || fila.puntaje === '') continue;
+
+      const res = await guardarNotaIndividual(Number(ins.id), fila.puntaje, fila.observacion);
+      if (res.ok) {
+        actualizarFila(key, { guardadoOk: true, error: undefined });
+        okCount++;
+      } else {
+        actualizarFila(key, { error: res.error, guardadoOk: false });
+        errCount++;
+      }
+    }
+
+    await cargarDatos();
+    setGuardandoActa(false);
+
+    if (okCount === 0 && errCount === 0) {
+      setErrorMsg('Ingresa al menos un puntaje (0-100) en la planilla antes de guardar.');
+    } else if (errCount > 0) {
+      setErrorMsg(`Acta guardada con observaciones: ${okCount} OK, ${errCount} con error.`);
+    } else {
+      setSuccessMsg(`Acta guardada correctamente (${okCount} calificaciones).`);
+    }
+  };
+
+  const resumenActa = useMemo(() => {
+    const valores = inscripcionesDelActa
+      .map((ins: any) => borradores[String(ins.id)]?.puntaje ?? '')
+      .filter((v) => v !== '' && !Number.isNaN(Number(v)))
+      .map((v) => Number(v));
+
+    const promedio =
+      valores.length > 0
+        ? (valores.reduce((acc, n) => acc + n, 0) / valores.length).toFixed(1)
+        : '—';
+    const aprobados = valores.filter((n) => n >= 51).length;
+    return { total: inscripcionesDelActa.length, promedio, aprobados };
+  }, [inscripcionesDelActa, borradores]);
 
   const notasVisibles = useMemo(() => {
     let base = notasEnriquecidas;
@@ -360,84 +497,8 @@ export default function NotasPage() {
     filtroMateriaId,
   ]);
 
-  const materiasDelEstudiante = useMemo(() => {
-    if (!esEstudiante || idEstudianteActual <= 0) return materias;
-
-    const idsEnNotas = notasEnriquecidas
-      .filter((n: any) => Number(n.estudianteIdResolved) === idEstudianteActual)
-      .map((n: any) => Number(n.materiaIdResolved));
-
-    const idsEnIns = inscripciones
-      .filter(
-        (ins: any) =>
-          extraerId(ins.estudianteId ?? ins.estudiante_id ?? ins.estudiante) ===
-          idEstudianteActual
-      )
-      .map((ins: any) => extraerId(ins.materiaId ?? ins.materia_id ?? ins.materia));
-
-    const validIds = new Set([...idsEnNotas, ...idsEnIns].filter(Boolean));
-    return materias.filter((m: any) => validIds.has(Number(m.id)));
-  }, [esEstudiante, idEstudianteActual, notasEnriquecidas, inscripciones, materias]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!puedeRegistrar) return;
-
-    setErrorMsg('');
-    setSuccessMsg('');
-
-    const num = Number(puntaje);
-    if (!inscripcionId || puntaje === '' || Number.isNaN(num) || num < 0 || num > 100) {
-      setErrorMsg('Selecciona carrera, materia, inscripción y un puntaje válido entre 0 y 100.');
-      return;
-    }
-
-    try {
-      setGuardando(true);
-      const resPost = await api.post('/notas', {
-        inscripcionId: Number(inscripcionId),
-        puntaje: Math.round(num),
-        observacion: observacion.trim() || undefined,
-      });
-
-      const creada = resPost?.data?.data ?? resPost?.data;
-      setInscripcionId('');
-      setPuntaje('');
-      setObservacion('');
-
-      await cargarDatos();
-
-      const resCheck = await api.get('/notas').catch(() => ({ data: [] }));
-      const listaCheck = normalizarLista(resCheck.data);
-      if (listaCheck.length === 0 && creada && typeof creada === 'object') {
-        setNotas((prev) => [
-          {
-            ...creada,
-            inscripcionId: creada.inscripcionId ?? Number(inscripcionId),
-            puntaje: creada.puntaje ?? Math.round(num),
-            observacion: creada.observacion ?? (observacion.trim() || undefined),
-          },
-          ...prev,
-        ]);
-        setSuccessMsg(
-          'Calificación guardada (201), pero GET /notas devolvió vacío en el backend.'
-        );
-      } else {
-        setSuccessMsg('Calificación registrada correctamente.');
-      }
-    } catch (error: any) {
-      const msg = error.response?.data?.message;
-      setErrorMsg(Array.isArray(msg) ? msg[0] : msg || 'No se pudo guardar la calificación.');
-    } finally {
-      setGuardando(false);
-    }
-  };
-
   const obtenerNombreUsuario = (id: number, obj?: any) =>
     obj?.nombre || usuarios.find((u: any) => u.id === id)?.nombre || `Estudiante #${id}`;
-
-  const obtenerNombreMateria = (id: number, obj?: any) =>
-    obj?.nombre || materias.find((m: any) => m.id === id)?.nombre || `Materia #${id}`;
 
   const inputClass =
     'w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0056D2] focus:ring-2 focus:ring-blue-100 transition';
@@ -477,23 +538,22 @@ export default function NotasPage() {
 
   return (
     <main className="bg-white text-slate-900 min-h-[calc(100vh-64px)]">
-      <section className="bg-gradient-to-r from-[#0047b3] to-[#0056D2] text-white transition-all duration-300">
+      <section className="bg-gradient-to-r from-[#0047b3] to-[#0056D2] text-white">
         <div className="max-w-7xl mx-auto px-5 py-9 md:px-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-blue-200">
-              {esEstudiante ? 'Portal Estudiantil · Kardex Académico' : 'Evaluaciones y Actas'} · Rol:{' '}
-              {role}
+              {esEstudiante ? 'Portal Estudiantil · Kardex Académico' : 'Evaluaciones y Actas'} · {role}
             </p>
             <h1 className="text-2xl md:text-4xl font-bold tracking-tight">
               {esEstudiante ? 'Mi Kardex de Notas' : 'Notas y Calificaciones'}
             </h1>
             <p className="text-sm md:text-base text-blue-100 max-w-2xl">
               {esEstudiante
-                ? 'Consulta únicamente tus calificaciones registradas por materia y revisa tu estado académico.'
-                : 'Selecciona primero la carrera y luego la materia para registrar o filtrar calificaciones.'}
+                ? 'Consulta tus calificaciones registradas por materia.'
+                : 'Selecciona carrera y materia para cargar el acta y guardar notas.'}
             </p>
           </div>
-          <div className="bg-white/15 backdrop-blur-xs border border-white/20 rounded-xl px-4 py-3 text-right shrink-0">
+          <div className="bg-white/15 border border-white/20 rounded-xl px-4 py-3 text-right shrink-0">
             <p className="text-[11px] uppercase tracking-wider text-blue-100">
               {esEstudiante ? 'Carrera activa' : 'Carreras'}
             </p>
@@ -503,7 +563,7 @@ export default function NotasPage() {
                 : `${carreras.length} activas`}
             </p>
             <p className="text-xs text-blue-100 tabular-nums mt-0.5">
-              {notasVisibles.length} {esEstudiante ? 'notas registradas' : 'calificaciones'}
+              {notasVisibles.length} {esEstudiante ? 'notas' : 'calificaciones'}
             </p>
           </div>
         </div>
@@ -511,13 +571,34 @@ export default function NotasPage() {
 
       <section className="max-w-7xl mx-auto px-5 py-10 md:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
         {puedeRegistrar && (
-          <div className="lg:col-span-5">
-            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-2xs hover:shadow-md transition-shadow duration-200">
-              <h2 className="text-lg font-bold text-slate-900 pb-3 mb-4 border-b border-slate-100">
-                Registrar calificación
-              </h2>
+          <div className="lg:col-span-7">
+            <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {esDocente ? 'Acta de calificaciones' : 'Planilla de calificaciones'}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Escala 0–100 (aprueba con 51).
+                  </p>
+                </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+                {materiaFormId && (
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="px-2.5 py-1 rounded-full bg-slate-100 font-semibold text-slate-700">
+                      Inscritos: {resumenActa.total}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-blue-50 font-semibold text-[#0056D2]">
+                      Prom: {resumenActa.promedio}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 font-semibold text-emerald-700">
+                      Aprob: {resumenActa.aprobados}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className={labelClass}>1. Carrera</label>
                   <select
@@ -526,7 +607,7 @@ export default function NotasPage() {
                       const val = e.target.value;
                       setCarreraFormId(val);
                       setMateriaFormId('');
-                      setInscripcionId('');
+                      setBusquedaAlumno('');
                       setLoadingMateriasForm(true);
                       const mats = await fetchMateriasCarrera(val);
                       setMateriasFormCarrera(mats);
@@ -534,7 +615,7 @@ export default function NotasPage() {
                     }}
                     className={inputClass}
                   >
-                    <option value="">Selecciona una carrera...</option>
+                    <option value="">Selecciona carrera...</option>
                     {carreras.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.codigo ? `[${c.codigo}] ` : ''}
@@ -548,19 +629,16 @@ export default function NotasPage() {
                   <label className={labelClass}>2. Materia</label>
                   <select
                     value={materiaFormId}
-                    onChange={(e) => {
-                      setMateriaFormId(e.target.value);
-                      setInscripcionId('');
-                    }}
+                    onChange={(e) => setMateriaFormId(e.target.value)}
                     disabled={!carreraFormId || loadingMateriasForm}
                     className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`}
                   >
                     <option value="">
                       {!carreraFormId
-                        ? 'Primero selecciona una carrera...'
+                        ? 'Primero carrera...'
                         : loadingMateriasForm
-                        ? 'Cargando materias...'
-                        : 'Selecciona una materia...'}
+                        ? 'Cargando...'
+                        : 'Selecciona materia...'}
                     </option>
                     {materiasDelFormulario.map((m: any) => (
                       <option key={m.id} value={m.id}>
@@ -573,220 +651,246 @@ export default function NotasPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>3. Inscripción</label>
-                  <select
-                    value={inscripcionId}
-                    onChange={(e) => setInscripcionId(e.target.value)}
-                    disabled={!materiaFormId}
-                    className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`}
-                  >
-                    <option value="">
-                      {!materiaFormId
-                        ? 'Primero selecciona una materia...'
-                        : 'Selecciona una inscripción...'}
-                    </option>
-                    {inscripcionesDelFormulario.map((ins: any) => {
-                      const estId = extraerId(
-                        ins.estudianteId ?? ins.estudiante_id ?? ins.estudiante
-                      );
-                      const matId = extraerId(ins.materiaId ?? ins.materia_id ?? ins.materia);
-                      return (
-                        <option key={ins.id} value={ins.id}>
-                          #{ins.id} — {obtenerNombreUsuario(estId, ins.estudiante)} (
-                          {obtenerNombreMateria(matId, ins.materia)})
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-
-                <div>
-                  <label className={labelClass}>Puntaje (0 - 100)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={puntaje}
-                    onChange={(e) => setPuntaje(e.target.value)}
-                    className={inputClass}
-                    placeholder="Ej. 85"
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>Observación (opcional)</label>
+                  <label className={labelClass}>Buscar alumno</label>
                   <input
                     type="text"
-                    maxLength={255}
-                    value={observacion}
-                    onChange={(e) => setObservacion(e.target.value)}
-                    className={inputClass}
-                    placeholder="Ej. Examen final aprobado"
+                    value={busquedaAlumno}
+                    onChange={(e) => setBusquedaAlumno(e.target.value)}
+                    disabled={!materiaFormId}
+                    placeholder="Nombre..."
+                    className={`${inputClass} disabled:bg-slate-100`}
                   />
                 </div>
+              </div>
 
-                {errorMsg && (
-                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-                    {errorMsg}
+              {errorMsg && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                  {errorMsg}
+                </div>
+              )}
+
+              {successMsg && (
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                  {successMsg}
+                </div>
+              )}
+
+              {!carreraFormId || !materiaFormId ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-500">
+                  Selecciona una carrera y una materia para cargar los inscritos.
+                </div>
+              ) : inscripcionesDelActa.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-500">
+                  No hay inscripciones registradas para esta materia.
+                </div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-sm">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                        <tr>
+                          <th className="text-left px-4 py-2.5 font-bold">Estudiante</th>
+                          <th className="text-center px-2 py-2.5 font-bold w-24">Nota</th>
+                          <th className="text-left px-3 py-2.5 font-bold">Observación</th>
+                          <th className="text-center px-2 py-2.5 font-bold w-24">Estado</th>
+                          <th className="text-right px-4 py-2.5 font-bold w-24">Guardar</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {inscripcionesDelActa.map((ins: any) => {
+                          const key = String(ins.id);
+                          const fila = borradores[key] || { puntaje: '', observacion: '' };
+                          const estId = extraerId(
+                            ins.estudianteId ?? ins.estudiante_id ?? ins.estudiante
+                          );
+                          const num = Number(fila.puntaje);
+                          const tieneNota = fila.puntaje !== '' && !Number.isNaN(num);
+
+                          return (
+                            <tr key={key} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-2.5 font-semibold text-slate-800">
+                                {obtenerNombreUsuario(estId, ins.estudiante)}
+                                <span className="block text-[11px] font-normal text-slate-400">
+                                  Ins #{ins.id}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2.5 text-center">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  value={fila.puntaje}
+                                  onChange={(e) =>
+                                    actualizarFila(key, {
+                                      puntaje: e.target.value,
+                                      guardadoOk: false,
+                                      error: undefined,
+                                    })
+                                  }
+                                  placeholder="0-100"
+                                  className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-center font-bold focus:border-[#0056D2] focus:outline-none"
+                                />
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <input
+                                  type="text"
+                                  maxLength={255}
+                                  value={fila.observacion}
+                                  onChange={(e) =>
+                                    actualizarFila(key, {
+                                      observacion: e.target.value,
+                                      guardadoOk: false,
+                                    })
+                                  }
+                                  placeholder="Ej. Examen final"
+                                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-[#0056D2] focus:outline-none"
+                                />
+                              </td>
+                              <td className="px-2 py-2.5 text-center">
+                                {fila.error ? (
+                                  <span className="text-xs font-bold text-rose-600">
+                                    {fila.error}
+                                  </span>
+                                ) : !tieneNota ? (
+                                  <span className="text-xs text-slate-400">—</span>
+                                ) : num >= 51 ? (
+                                  <span className="inline-flex rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                                    Aprobado
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                                    Reprobado
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  disabled={fila.guardando}
+                                  onClick={() => handleGuardarFila(ins)}
+                                  className="inline-flex items-center justify-center rounded-lg bg-[#0056D2] hover:bg-[#00419e] disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 transition cursor-pointer"
+                                >
+                                  {fila.guardando ? '...' : fila.guardadoOk ? 'Listo' : 'Guardar'}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                )}
 
-                {successMsg && (
-                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
-                    {successMsg}
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-xs text-slate-500">
+                      Solo se envían filas con puntaje válido.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={guardandoActa}
+                      onClick={handleGuardarActa}
+                      className="rounded-lg bg-[#0056D2] hover:bg-[#00419e] disabled:opacity-50 text-white text-sm font-semibold px-5 py-2.5 transition cursor-pointer"
+                    >
+                      {guardandoActa ? 'Guardando acta...' : 'Guardar acta completa'}
+                    </button>
                   </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={guardando}
-                  className="w-full py-2.5 px-4 rounded-lg bg-[#0056D2] hover:bg-[#00419e] hover:-translate-y-0.5 active:translate-y-0 text-white font-semibold text-sm transition-all duration-200 disabled:opacity-50 cursor-pointer shadow-2xs"
-                >
-                  {guardando ? 'Guardando...' : 'Guardar calificación'}
-                </button>
-              </form>
+                </>
+              )}
             </div>
           </div>
         )}
 
-        <div className={puedeRegistrar ? 'lg:col-span-7' : 'lg:col-span-12'}>
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-2xs space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  {esEstudiante
-                    ? `Kardex de ${estudianteActual?.nombre || 'Estudiante'}`
-                    : 'Historial de calificaciones'}
-                </h2>
-                {esEstudiante && (
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {estudianteActual?.email ? `${estudianteActual.email} · ` : ''}
-                    Carrera: {carreraActiva?.nombre || 'Sin matrícula activa'}
-                  </p>
-                )}
-              </div>
+        <div className={puedeRegistrar ? 'lg:col-span-5' : 'lg:col-span-12'}>
+          <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <h2 className="text-lg font-bold text-slate-900">
+                {esEstudiante ? 'Mis calificaciones' : 'Historial de calificaciones'}
+              </h2>
+              <button
+                type="button"
+                onClick={cargarDatos}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              >
+                Refrescar
+              </button>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                {puedeRegistrar && (
-                  <select
-                    value={filtroCarreraId}
-                    onChange={async (e) => {
-                      const val = e.target.value;
-                      setFiltroCarreraId(val);
-                      setFiltroMateriaId('todas');
-                      const mats = await fetchMateriasCarrera(val);
-                      setMateriasFiltroCarrera(mats);
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0056D2]"
-                  >
-                    <option value="todas">Todas las carreras</option>
-                    {carreras.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nombre}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
+            {!esEstudiante && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <select
-                  value={filtroMateriaId}
-                  onChange={(e) => setFiltroMateriaId(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0056D2]"
+                  value={filtroCarreraId}
+                  onChange={async (e) => {
+                    const val = e.target.value;
+                    setFiltroCarreraId(val);
+                    setFiltroMateriaId('todas');
+                    setMateriasFiltroCarrera(val === 'todas' ? [] : await fetchMateriasCarrera(val));
+                  }}
+                  className={inputClass}
                 >
-                  <option value="todas">
-                    {esEstudiante ? 'Todas mis materias' : 'Todas las materias'}
-                  </option>
-                  {(esEstudiante
-                    ? materiasDelEstudiante
-                    : filtroCarreraId !== 'todas' && materiasFiltroCarrera.length > 0
-                    ? materiasFiltroCarrera
-                    : materias
-                  ).map((m: any) => (
-                    <option key={m.id} value={m.id}>
-                      {m.codigo ? `[${m.codigo}] ` : ''}
-                      {m.nombre}
+                  <option value="todas">Todas las carreras</option>
+                  {carreras.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
                     </option>
                   ))}
                 </select>
 
-                <button
-                  type="button"
-                  onClick={cargarDatos}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                <select
+                  value={filtroMateriaId}
+                  onChange={(e) => setFiltroMateriaId(e.target.value)}
+                  className={inputClass}
                 >
-                  Refrescar
-                </button>
-
-                <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full tabular-nums">
-                  {notasVisibles.length} {notasVisibles.length === 1 ? 'nota' : 'notas'}
-                </span>
+                  <option value="todas">Todas las materias</option>
+                  {(filtroCarreraId !== 'todas' && materiasFiltroCarrera.length > 0
+                    ? materiasFiltroCarrera
+                    : materias
+                  ).map((m: any) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </div>
+            )}
 
             {loading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className="h-20 rounded-lg bg-slate-100 animate-pulse" />
-                ))}
-              </div>
+              <p className="text-sm text-slate-500 py-8 text-center">Cargando calificaciones...</p>
             ) : notasVisibles.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-500">
-                {esEstudiante
-                  ? 'No tienes calificaciones registradas para la selección actual.'
-                  : 'No hay calificaciones registradas todavía.'}
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
+                No hay calificaciones registradas todavía.
               </div>
             ) : (
-              <div
-                className={
-                  esEstudiante
-                    ? 'grid grid-cols-1 md:grid-cols-2 gap-4'
-                    : 'space-y-3'
-                }
-              >
-                {notasVisibles.map((n: any, idx: number) => {
-                  const aprobado = Number(n.puntaje) >= 51;
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                {notasVisibles.map((n: any) => {
+                  const puntaje = Number(n.puntaje ?? n.calificacion ?? n.nota ?? 0);
+                  const aprobado = puntaje >= 51;
                   return (
                     <div
-                      key={n.id || idx}
-                      className="p-4 rounded-xl border border-slate-200 hover:border-[#0056D2]/50 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 flex flex-wrap items-center justify-between gap-4 bg-white"
+                      key={n.id ?? `${n.inscripcionIdResolved}-${n.materiaIdResolved}`}
+                      className="p-4 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/70"
                     >
-                      <div className="space-y-1 min-w-0 flex-1">
-                        {esEstudiante ? (
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {n.materiaCodigo && (
-                              <span className="text-[11px] font-mono font-bold text-[#0056D2] bg-blue-50 border border-blue-100 px-2 py-0.5 rounded">
-                                {n.materiaCodigo}
-                              </span>
-                            )}
-                            <p className="text-sm font-bold text-slate-900 truncate">
-                              {n.materiaNombre}
-                            </p>
-                          </div>
-                        ) : (
-                          <>
-                            <p className="text-sm font-bold text-slate-900">
-                              {n.estudianteNombre}
-                            </p>
-                            <p className="text-xs font-medium text-[#0056D2]">
-                              Materia: {n.materiaNombre}
-                            </p>
-                          </>
-                        )}
-
-                        {n.observacion && (
-                          <p className="text-xs text-slate-600">{n.observacion}</p>
-                        )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">
+                          {n.materiaNombre}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {!esEstudiante && `${n.estudianteNombre} · `}
+                          {n.observacion || 'Sin observación'}
+                        </p>
                       </div>
-
-                      <span
-                        className={`shrink-0 text-xs font-bold px-3 py-1.5 rounded-full tabular-nums ${
-                          aprobado
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-red-50 text-red-700 border border-red-200'
-                        }`}
-                      >
-                        {n.puntaje} / 100 · {aprobado ? 'Aprobado' : 'Reprobado'}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            aprobado
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                          }`}
+                        >
+                          {aprobado ? 'Aprobado' : 'Reprobado'}
+                        </span>
+                        <span className="inline-flex min-w-[3rem] justify-center rounded-lg bg-blue-50 border border-blue-100 px-2.5 py-1 text-sm font-extrabold text-[#0056D2] tabular-nums">
+                          {puntaje}
+                        </span>
+                      </div>
                     </div>
                   );
                 })}

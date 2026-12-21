@@ -27,17 +27,19 @@ export class CarreraController {
   }
 
   @Get()
-  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR)
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR, RoleEnum.DOCENTE, RoleEnum.ESTUDIANTE)
   findAll() {
     return this.carreraService.findAll();
   }
 
   @Get(':id')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR, RoleEnum.DOCENTE, RoleEnum.ESTUDIANTE)
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.carreraService.findOne(id);
   }
 
   @Patch(':id')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR)
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateCarreraDto: UpdateCarreraDto,
@@ -46,6 +48,7 @@ export class CarreraController {
   }
 
   @Delete(':id')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR)
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.carreraService.remove(id);
   }
@@ -53,6 +56,7 @@ export class CarreraController {
   // ============== RUTAS CARRERA <-> MATERIAS ==============
 
   @Post(':id/materias')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR)
   asignarMateria(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: AsignarMateriaDto,
@@ -61,11 +65,13 @@ export class CarreraController {
   }
 
   @Get(':id/materias')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR, RoleEnum.DOCENTE, RoleEnum.ESTUDIANTE)
   obtenerMaterias(@Param('id', ParseIntPipe) id: number) {
     return this.carreraService.obtenerMaterias(id);
   }
 
   @Delete(':id/materias/:materiaId')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR)
   quitarMateria(
     @Param('id', ParseIntPipe) id: number,
     @Param('materiaId', ParseIntPipe) materiaId: number,
@@ -76,6 +82,7 @@ export class CarreraController {
   // ============== RUTAS CARRERA <-> USUARIOS ==============
 
   @Post(':id/usuarios')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR)
   asignarUsuario(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: AsignarUsuarioDto,
@@ -84,11 +91,13 @@ export class CarreraController {
   }
 
   @Get(':id/usuarios')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR, RoleEnum.DOCENTE, RoleEnum.ESTUDIANTE)
   obtenerUsuarios(@Param('id', ParseIntPipe) id: number) {
     return this.carreraService.obtenerUsuarios(id);
   }
 
   @Delete(':id/usuarios/:usuarioId')
+  @Roles(RoleEnum.ADMIN, RoleEnum.DIRECTOR)
   quitarUsuario(
     @Param('id', ParseIntPipe) id: number,
     @Param('usuarioId', ParseIntPipe) usuarioId: number,

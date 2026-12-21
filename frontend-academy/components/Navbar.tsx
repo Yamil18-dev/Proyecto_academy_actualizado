@@ -6,8 +6,13 @@ import { useEffect, useState } from 'react';
 
 const ALL_NAV_ITEMS = [
   {
-    href: '/',
-    label: 'Explorar',
+    href: '/#catalogo-carreras',
+    label: 'Carreras',
+    roles: ['visitante', 'admin', 'director', 'docente', 'estudiante'],
+  },
+  {
+    href: '/informacion',
+    label: 'Información',
     roles: ['visitante', 'admin', 'director', 'docente', 'estudiante'],
   },
   { href: '/usuarios', label: 'Usuarios y Roles', roles: ['admin', 'director'] },
@@ -19,6 +24,12 @@ const ALL_NAV_ITEMS = [
   },
   { href: '/notas', label: 'Notas', roles: ['admin', 'director', 'docente', 'estudiante'] },
 ];
+
+function isNavItemActive(pathname: string, href: string): boolean {
+  if (href.includes('#')) return false;
+  const baseHref = href.split('#')[0] || '/';
+  return pathname === baseHref;
+}
 
 export function Navbar() {
   const pathname = usePathname();
@@ -54,8 +65,14 @@ export function Navbar() {
         setRole(ev.detail);
       }
     };
+    const onStorage = () => syncSession();
+
     window.addEventListener('academy-role-change', onRoleChange);
-    return () => window.removeEventListener('academy-role-change', onRoleChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('academy-role-change', onRoleChange);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   const handleLogout = () => {
@@ -74,18 +91,20 @@ export function Navbar() {
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200 transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-5 md:px-10 h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-baseline gap-1.5 group">
-            <span className="text-xl md:text-2xl font-bold tracking-tight text-[#0056D2] group-hover:text-[#00419e] transition-colors">
-              ACADEMY
-            </span>
-            <span className="text-xs font-semibold uppercase tracking-widest text-slate-500">
-              Instituto
+          <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
+            <img
+              src="/img_logo.png"
+              alt="DIESELSOFT"
+              className="h-7 sm:h-8 w-auto object-contain select-none transition-opacity group-hover:opacity-90"
+            />
+            <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+              Academy
             </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-1">
             {visibleNavItems.map((item) => {
-              const active = pathname === item.href;
+              const active = isNavItemActive(pathname, item.href);
               return (
                 <Link
                   key={item.href}
@@ -160,7 +179,7 @@ export function Navbar() {
 
       <div className="flex md:hidden items-center gap-1.5 overflow-x-auto px-5 pb-2.5 border-t border-slate-100 pt-2">
         {visibleNavItems.map((item) => {
-          const active = pathname === item.href;
+          const active = isNavItemActive(pathname, item.href);
           return (
             <Link
               key={item.href}

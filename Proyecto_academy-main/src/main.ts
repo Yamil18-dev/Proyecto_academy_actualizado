@@ -8,17 +8,21 @@ async function bootstrap() {
     preview: false,
   });
 
-  // ¡AGREGA ESTA LÍNEA AQUÍ!
-  app.enableCors();
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  app.enableCors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
 
-  await app.listen(process.env.PORT ?? 3000);
+    const isAllowed =
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+      /^http:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin);
+
+    if (isAllowed) return callback(null, true);
+    return callback(new Error(`CORS bloqueado para origen: ${origin}`), false);
+  },
+  credentials: true,
+});
+
+await app.listen(Number(process.env.PORT) || 3001, '0.0.0.0');
 }
 bootstrap();
